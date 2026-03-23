@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dash - Atendimento Interno CRM</title>
+<link rel="icon" type="image/png" href="logo_branca.png">
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0f1117; color: #e2e8f0; min-height: 100vh; }
+
+  /* Header */
+  .header { background: linear-gradient(135deg, #1a1d2e 0%, #16213e 100%); border-bottom: 1px solid #2d3748; padding: 24px 32px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+  .header-left h1 { font-size: 1.5rem; font-weight: 700; color: #fff; letter-spacing: -0.3px; }
+  .header-left p { font-size: 0.85rem; color: #718096; margin-top: 4px; }
+  .header-right { display: flex; align-items: center; gap: 12px; }
+  .badge-status { background: #1e3a5f; color: #63b3ed; border: 1px solid #2b6cb0; padding: 6px 14px; border-radius: 20px; font-size: 0.78rem; font-weight: 600; }
+  .last-updated { font-size: 0.78rem; color: #718096; }
+  .jira-link { color: #63b3ed; text-decoration: none; font-size: 0.8rem; display: flex; align-items: center; gap: 4px; }
+  .jira-link:hover { color: #90cdf4; }
+  .btn-refresh { background: #1e3a5f; color: #63b3ed; border: 1px solid #2b6cb0; padding: 6px 16px; border-radius: 20px; font-size: 0.78rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: all 0.2s; }
+  .btn-refresh:hover:not(:disabled) { background: #2b6cb0; color: #fff; }
+  .btn-refresh:disabled { opacity: 0.6; cursor: not-allowed; }
+  .btn-refresh.spinning svg { animation: spin 1s linear infinite; }
+  @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+  /* KPI Cards */
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; padding: 28px 32px 0; }
+  .kpi-card { background: #1a1d2e; border: 1px solid #2d3748; border-radius: 12px; padding: 20px; position: relative; overflow: hidden; }
+  .kpi-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; }
+  .kpi-card.blue::before { background: linear-gradient(90deg, #3182ce, #63b3ed); }
+  .kpi-card.red::before { background: linear-gradient(90deg, #c53030, #fc8181); }
+  .kpi-card.yellow::before { background: linear-gradient(90deg, #b7791f, #f6e05e); }
+  .kpi-card.green::before { background: linear-gradient(90deg, #276749, #68d391); }
+  .kpi-card.purple::before { background: linear-gradient(90deg, #553c9a, #b794f4); }
+  .kpi-label { font-size: 0.75rem; color: #718096; text-transform: uppercase; letter-spacing: 0.8px; font-weight: 600; }
+  .kpi-value { font-size: 2.2rem; font-weight: 800; color: #fff; margin-top: 6px; line-height: 1; }
+  .kpi-sub { font-size: 0.78rem; color: #718096; margin-top: 4px; }
+
+  /* Charts grid */
+  .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 24px 32px; }
+  .chart-full { grid-column: 1 / -1; }
+  .chart-card { background: #1a1d2e; border: 1px solid #2d3748; border-radius: 12px; padding: 24px; }
+  .chart-title { font-size: 0.9rem; font-weight: 700; color: #e2e8f0; margin-bottom: 20px; text-transform: uppercase; letter-spacing: 0.5px; display: flex; align-items: center; gap: 8px; }
+  .chart-title .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .dot-blue { background: #63b3ed; }
+  .dot-green { background: #68d391; }
+  .dot-purple { background: #b794f4; }
+  .dot-yellow { background: #f6e05e; }
+  .chart-wrapper { position: relative; height: 260px; }
+  .chart-wrapper.tall { height: 320px; }
+
+  /* Table */
+  .table-section { padding: 0 32px 32px; }
+  .table-card { background: #1a1d2e; border: 1px solid #2d3748; border-radius: 12px; overflow: hidden; }
+  .table-header { padding: 20px 24px; border-bottom: 1px solid #2d3748; display: flex; align-items: center; justify-content: space-between; }
+  .table-header h3 { font-size: 0.9rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #e2e8f0; }
+  .table-search { background: #0f1117; border: 1px solid #2d3748; border-radius: 8px; padding: 7px 14px; color: #e2e8f0; font-size: 0.82rem; outline: none; width: 220px; }
+  .table-search::placeholder { color: #4a5568; }
+  .table-search:focus { border-color: #4a90d9; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+  thead th { background: #141620; padding: 12px 16px; text-align: left; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.8px; color: #718096; font-weight: 600; border-bottom: 1px solid #2d3748; white-space: nowrap; cursor: pointer; user-select: none; }
+  thead th:hover { color: #e2e8f0; }
+  tbody tr { border-bottom: 1px solid #1e2233; transition: background 0.15s; }
+  tbody tr:hover { background: #1e2233; }
+  tbody td { padding: 11px 16px; color: #cbd5e0; vertical-align: middle; }
+  .key-link { color: #63b3ed; text-decoration: none; font-weight: 600; font-size: 0.8rem; }
+  .key-link:hover { text-decoration: underline; }
+  .priority-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 12px; font-size: 0.72rem; font-weight: 700; }
+  .p1 { background: #2d1515; color: #fc8181; border: 1px solid #c53030; }
+  .p2 { background: #2d2015; color: #f6ad55; border: 1px solid #c05621; }
+  .p3 { background: #2d2c15; color: #f6e05e; border: 1px solid #b7791f; }
+  .p4 { background: #152d20; color: #68d391; border: 1px solid #276749; }
+  .age-badge { display: inline-block; padding: 2px 10px; border-radius: 12px; font-size: 0.72rem; font-weight: 700; }
+  .age-1 { background: #152d20; color: #68d391; }
+  .age-2 { background: #1a2d15; color: #9ae6b4; }
+  .age-3 { background: #2d2c15; color: #f6e05e; }
+  .age-4 { background: #2d2015; color: #f6ad55; }
+  .age-5 { background: #2d1515; color: #fc8181; }
+  .assignee-short { font-size: 0.78rem; }
+  .summary-cell { max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pagination { display: flex; align-items: center; justify-content: space-between; padding: 14px 24px; border-top: 1px solid #2d3748; font-size: 0.8rem; color: #718096; }
+  .page-btns { display: flex; gap: 6px; }
+  .page-btn { background: #0f1117; border: 1px solid #2d3748; color: #e2e8f0; padding: 5px 12px; border-radius: 6px; cursor: pointer; font-size: 0.78rem; }
+  .page-btn:hover { border-color: #63b3ed; color: #63b3ed; }
+  .page-btn.active { background: #2b6cb0; border-color: #3182ce; color: #fff; }
+
+  /* Responsive */
+  @media (max-width: 900px) {
+    .charts-grid { grid-template-columns: 1fr; }
+    .chart-full { grid-column: auto; }
+    .kpi-grid, .charts-grid, .table-section { padding-left: 16px; padding-right: 16px; }
+    .header { padding: 16px; }
+    .table-search { width: 150px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <h1>🎯 Dash  - Atendimento Interno CRM</h1>
+    <p>Filtro Jira #20523 · Aguardando Atendimento Interno</p>
+  </div>
+  <div class="header-right">
+    <span class="badge-status">● Aguardando Atendimento Interno</span>
+    <button class="btn-refresh" id="btn-refresh" onclick="refreshDashboard()">
+      <svg id="refresh-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      <span id="refresh-label">Atualizar</span>
+    </button>
+    <a href="https://estrela-bet.atlassian.net/issues/?filter=20523" target="_blank" class="jira-link">🔗 Abrir no Jira</a>
+    <span class="last-updated" id="last-updated"></span>
+  </div>
+</div>
+
+<!-- KPI Cards -->
+<div class="kpi-grid">
+  <div class="kpi-card blue">
+    <div class="kpi-label">Total de Chamados</div>
+    <div class="kpi-value" id="kpi-total">—</div>
+    <div class="kpi-sub">em aberto no filtro</div>
+  </div>
+  <div class="kpi-card red">
+    <div class="kpi-label">Prioridade P1</div>
+    <div class="kpi-value" id="kpi-p1">—</div>
+    <div class="kpi-sub">críticos</div>
+  </div>
+  <div class="kpi-card yellow">
+    <div class="kpi-label">≥ 5 Dias em Aberto</div>
+    <div class="kpi-value" id="kpi-old">—</div>
+    <div class="kpi-sub">requerem atenção</div>
+  </div>
+  <div class="kpi-card green">
+    <div class="kpi-label">Atendentes Envolvidos</div>
+    <div class="kpi-value" id="kpi-agents">—</div>
+    <div class="kpi-sub">responsáveis distintos</div>
+  </div>
+  <div class="kpi-card purple">
+    <div class="kpi-label">Criados Hoje</div>
+    <div class="kpi-value" id="kpi-today">—</div>
+    <div class="kpi-sub">novos chamados</div>
+  </div>
+</div>
+
+<!-- Charts -->
+<div class="charts-grid">
+
+  <!-- Idade dos Chamados -->
+  <div class="chart-card">
+    <div class="chart-title"><span class="dot dot-yellow"></span> Idade dos Chamados (dias em aberto)</div>
+    <div class="chart-wrapper"><canvas id="chartAge"></canvas></div>
+  </div>
+
+  <!-- Por Prioridade -->
+  <div class="chart-card">
+    <div class="chart-title"><span class="dot dot-blue"></span> Distribuição por Prioridade</div>
+    <div class="chart-wrapper"><canvas id="chartPriority"></canvas></div>
+  </div>
+
+
+  <!-- Por Tema -->
+  <div class="chart-card chart-full">
+    <div class="chart-title"><span class="dot dot-purple"></span> Distribuição por Tema / Categoria</div>
+    <div class="chart-wrapper"><canvas id="chartTheme"></canvas></div>
+  </div>
+
+</div>
+
+<!-- Table -->
+<div class="table-section">
+  <div class="table-card">
+    <div class="table-header">
+      <h3>📋 Lista Completa de Chamados</h3>
+      <input class="table-search" type="text" id="tableSearch" placeholder="Buscar chamado..." oninput="filterTable()">
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th onclick="sortTable('key')">Chamado ↕</th>
+          <th onclick="sortTable('summary')">Título ↕</th>
+          <th onclick="sortTable('assignee')">Responsável ↕</th>
+          <th onclick="sortTable('priority')">Prioridade ↕</th>
+          <th onclick="sortTable('age')">Idade ↕</th>
+          <th onclick="sortTable('created')">Criado em ↕</th>
+          <th onclick="sortTable('updated')">Atualizado ↕</th>
+        </tr>
+      </thead>
+      <tbody id="issueTableBody"></tbody>
+    </table>
+    <div class="pagination">
+      <span id="paginationInfo"></span>
+      <div class="page-btns" id="paginationBtns"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── RAW DATA ───────────────────────────────────────────────
+const RAW_ISSUES = [{"key": "ABT-48941", "summary": "Bonus em espera", "status": "Aguardando Atendimento Interno", "priority": "P4", "issuetype": "General request", "created": "2026-03-22T22:45:47.569-0300", "updated": "2026-03-23T15:50:27.131-0300"}, {"key": "ABT-48996", "summary": "Bonus não creditado.", "status": "Aguardando Atendimento Interno", "assignee": "Rafaela de Souza Keller", "priority": "P4", "issuetype": "General request", "created": "2026-03-23T14:52:03.942-0300", "updated": "2026-03-23T15:18:14.530-0300"}, {"key": "ABT-48986", "summary": "bônus  nao creditado – Fortune Tiger", "status": "Aguardando Atendimento Interno", "assignee": "Luana Maximo Martins Dias", "priority": "P4", "issuetype": "General request", "created": "2026-03-23T13:27:16.544-0300", "updated": "2026-03-23T15:17:52.209-0300"}, {"key": "ABT-48983", "summary": "Bonus da roleta fidelidade não creditado", "status": "Aguardando Atendimento Interno", "assignee": "arthur.silva", "priority": "P4", "issuetype": "General request", "created": "2026-03-23T13:17:36.126-0300", "updated": "2026-03-23T14:55:59.986-0300"}, {"key": "ABT-48963", "summary": "Bônus não creditado", "status": "Aguardando Atendimento Interno", "assignee": "Danielle De Jesus Cardoso", "priority": "P4", "issuetype": "General request", "created": "2026-03-23T08:24:28.512-0300", "updated": "2026-03-23T13:57:32.837-0300"}, {"key": "ABT-48439", "summary": "TRATATIVA CONSUMIDOR.GOV - Indiquei e Ganhe", "status": "Aguardando Atendimento Interno", "assignee": "Caio César Jeronymo de Oliveira", "priority": "P3", "issuetype": "General request", "created": "2026-03-20T09:31:24.887-0300", "updated": "2026-03-23T12:57:46.827-0300"}, {"key": "ABT-48971", "summary": "Bonus nao creditado", "status": "Aguardando Atendimento Interno", "assignee": "Luana Maximo Martins Dias", "priority": "P3", "issuetype": "General request", "created": "2026-03-23T11:00:16.877-0300", "updated": "2026-03-23T12:55:47.298-0300"}, {"key": "ABT-48705", "summary": "Sem regras da promoção", "status": "Aguardando Atendimento Interno", "assignee": "arthur.silva", "priority": "P4", "issuetype": "General request", "created": "2026-03-21T16:14:29.529-0300", "updated": "2026-03-23T12:37:34.921-0300"}, {"key": "ABT-48976", "summary": "Problemas com Bonus", "status": "Aguardando Atendimento Interno", "assignee": "Danielle De Jesus Cardoso", "priority": "P4", "issuetype": "General request", "created": "2026-03-23T11:49:56.447-0300", "updated": "2026-03-23T11:57:21.593-0300"}, {"key": "ABT-48965", "summary": "Jogador informa que não recebeu o bônus de aniversário", "status": "Aguardando Atendimento Interno", "assignee": "arthur.silva", "priority": "P4", "issuetype": "General request", "created": "2026-03-23T08:38:10.830-0300", "updated": "2026-03-23T08:48:06.534-0300"}, {"key": "ABT-48599", "summary": "Gostaria de fazer uma solicitação de verificação!", "status": "Aguardando Atendimento Interno", "assignee": "Matheus Barcelos Gobbi", "priority": "P3", "issuetype": "General request", "created": "2026-03-20T22:38:43.372-0300", "updated": "2026-03-23T08:41:34.478-0300"}, {"key": "ABT-48938", "summary": "indique e ganhe", "status": "Aguardando Atendimento Interno", "assignee": "mateus.neves", "priority": "P4", "issuetype": "General request", "created": "2026-03-22T22:32:19.482-0300", "updated": "2026-03-22T22:40:03.499-0300"}, {"key": "ABT-48907", "summary": "Suposto ganho na raspadinha", "status": "Aguardando Atendimento Interno", "assignee": "mateus.neves", "priority": "P4", "issuetype": "General request", "created": "2026-03-22T20:08:25.171-0300", "updated": "2026-03-22T21:28:37.224-0300"}, {"key": "ABT-48885", "summary": "Indique e ganhe", "status": "Aguardando Atendimento Interno", "assignee": "Caio César Jeronymo de Oliveira", "priority": "P4", "issuetype": "General request", "created": "2026-03-22T18:18:48.818-0300", "updated": "2026-03-22T18:20:15.636-0300"}, {"key": "ABT-48821", "summary": "Freebet não creditada - Desafio Brasileirão", "status": "Aguardando Atendimento Interno", "assignee": "Caio César Jeronymo de Oliveira", "priority": "P3", "issuetype": "General request", "created": "2026-03-22T13:15:36.929-0300", "updated": "2026-03-22T13:20:06.886-0300"}, {"key": "ABT-48802", "summary": "Bonus dropado pelo sistema", "status": "Aguardando Atendimento Interno", "assignee": "Caio César Jeronymo de Oliveira", "priority": "P3", "issuetype": "General request", "created": "2026-03-22T10:26:38.966-0300", "updated": "2026-03-22T10:32:22.686-0300"}, {"key": "ABT-48554", "summary": "bônus não creditado", "status": "Aguardando Atendimento Interno", "assignee": "Ana Karoline Nascimento de Souza", "priority": "P4", "issuetype": "General request", "created": "2026-03-20T19:20:44.631-0300", "updated": "2026-03-22T02:33:51.751-0300"}, {"key": "ABT-48611", "summary": "PROMOÇÃO NÃO RECEBIDA", "status": "Aguardando Atendimento Interno", "assignee": "Ana Karoline Nascimento de Souza", "priority": "P4", "issuetype": "General request", "created": "2026-03-20T23:27:52.864-0300", "updated": "2026-03-22T01:45:16.115-0300"}, {"key": "ABT-48765", "summary": "Perda de saldo e giros não creditados após conclusão de missão (Macaco da Fortuna → Fortune Tiger)", "status": "Aguardando Atendimento Interno", "assignee": "Anna Luiza Abrantes Carneiro", "priority": "P4", "issuetype": "General request", "created": "2026-03-21T23:54:33.570-0300", "updated": "2026-03-22T00:07:22.921-0300"}, {"key": "ABT-48764", "summary": "Falha na creditação de rodadas do desafio", "status": "Aguardando Atendimento Interno", "assignee": "Anna Luiza Abrantes Carneiro", "priority": "P4", "issuetype": "General request", "created": "2026-03-21T23:46:38.246-0300", "updated": "2026-03-21T23:52:13.758-0300"}, {"key": "ABT-48746", "summary": "PROMO DEPOSITO NÃO CREDITADA", "status": "Aguardando Atendimento Interno", "assignee": "Anna Luiza Abrantes Carneiro", "priority": "P4", "issuetype": "General request", "created": "2026-03-21T21:20:00.873-0300", "updated": "2026-03-21T22:38:22.193-0300"}, {"key": "ABT-48747", "summary": "PROMO DE DEPOSITO NÃO CREDITADO", "status": "Aguardando Atendimento Interno", "assignee": "Anna Luiza Abrantes Carneiro", "priority": "P4", "issuetype": "General request", "created": "2026-03-21T21:22:57.016-0300", "updated": "2026-03-21T22:36:24.572-0300"}, {"key": "ABT-48748", "summary": "Giros grátis não creditados após conclusão de desafio", "status": "Aguardando Atendimento Interno", "assignee": "Anna Luiza Abrantes Carneiro", "priority": "P4", "issuetype": "General request", "created": "2026-03-21T21:26:09.002-0300", "updated": "2026-03-21T22:34:01.519-0300"}, {"key": "ABT-48741", "summary": "bonus nao liberado", "status": "Aguardando Atendimento Interno", "assignee": "Anna Luiza Abrantes Carneiro", "priority": "P4", "issuetype": "General request", "created": "2026-03-21T21:05:54.905-0300", "updated": "2026-03-21T21:12:57.321-0300"}, {"key": "ABT-48740", "summary": "Não recebimento de bônus de login (20 rodadas grátis)", "status": "Aguardando Atendimento Interno", "assignee": "Anna Luiza Abrantes Carneiro", "priority": "P4", "issuetype": "General request", "created": "2026-03-21T20:55:39.554-0300", "updated": "2026-03-21T21:11:03.259-0300"}, {"key": "ABT-48723", "summary": "bonus lao liberado", "status": "Aguardando Atendimento Interno", "assignee": "arthur.silva", "priority": "P4", "issuetype": "General request", "created": "2026-03-21T18:04:48.264-0300", "updated": "2026-03-21T18:11:50.233-0300"}, {"key": "ABT-48709", "summary": "Bônus não creditado", "status": "Aguardando Atendimento Interno", "assignee": "arthur.silva", "priority": "P4", "issuetype": "General request", "created": "2026-03-21T16:36:35.923-0300", "updated": "2026-03-21T16:41:43.432-0300"}, {"key": "ABT-48698", "summary": "Cliente constesta que não ocorreu o ganho de 20 rodadas do Joke Jokers", "status": "Aguardando Atendimento Interno", "assignee": "arthur.silva", "priority": "P4", "issuetype": "General request", "created": "2026-03-21T15:21:13.370-0300", "updated": "2026-03-21T15:32:50.528-0300"}, {"key": "ABT-48667", "summary": "Não creditamento de bônus – Indique e Ganhe", "status": "Aguardando Atendimento Interno", "assignee": "arthur.silva", "priority": "P4", "issuetype": "General request", "created": "2026-03-21T12:15:52.113-0300", "updated": "2026-03-21T12:22:45.307-0300"}, {"key": "ABT-47643", "summary": "Indique e Ganhe - Bônus não creditado", "status": "Aguardando Atendimento Interno", "assignee": "Matheus Barcelos Gobbi", "priority": "P4", "issuetype": "General request", "created": "2026-03-15T13:08:52.431-0300", "updated": "2026-03-20T17:55:02.877-0300"}, {"key": "ABT-48243", "summary": "Bônus missão não creditado", "status": "Aguardando Atendimento Interno", "assignee": "mateus.neves", "priority": "P4", "issuetype": "General request", "created": "2026-03-18T22:46:06.752-0300", "updated": "2026-03-18T23:05:51.550-0300"}, {"key": "ABT-47687", "summary": "Indique e ganhe", "status": "Aguardando Atendimento Interno", "assignee": "Anna Luiza Abrantes Carneiro", "priority": "P4", "issuetype": "General request", "created": "2026-03-15T18:04:39.808-0300", "updated": "2026-03-17T16:29:37.204-0300"}];
+
+// ─── HELPERS ────────────────────────────────────────────────
+const NOW = new Date();
+
+function getAge(createdStr) {
+  const c = new Date(createdStr);
+  // Compara por dia de calendário (ignora hora), usando BRT (UTC-3)
+  const toDateBRT = d => {
+    const brt = new Date(d.getTime() - 3*60*60*1000);
+    return Date.UTC(brt.getUTCFullYear(), brt.getUTCMonth(), brt.getUTCDate());
+  };
+  const diffMs = toDateBRT(NOW) - toDateBRT(c);
+  return Math.floor(diffMs / (1000*60*60*24));
+}
+
+function getAgeGroup(age) {
+  if (age <= 0) return '< 1 dia';
+  if (age === 1) return '1 dia';
+  if (age === 2) return '2 dias';
+  if (age === 3) return '3 dias';
+  if (age === 4) return '4 dias';
+  return '≥ 5 dias';
+}
+
+function categorize(summary) {
+  const s = summary.toLowerCase();
+  if (s.includes('indique')) return 'Indique e Ganhe';
+  if (s.includes('cashback') || s.includes('cash back')) return 'Cashback';
+  if (s.includes('freebet') || s.includes('free bet')) return 'Freebet';
+  if (s.includes('odd 1000') || s.includes('múltipla')) return 'Múltipla Odd 1000';
+  if (s.includes('jota p') || s.includes('jota-p') || s.includes('jp ')) return 'Jota P';
+  if (s.includes('roleta')) return 'Roleta';
+  if (s.includes('fidelidade') || s.includes('fidelity')) return 'Programa Fidelidade';
+  if (s.includes('apostas esportivas') || s.includes('esportiv')) return 'Apostas Esportivas';
+  if (s.includes('risk-free') || s.includes('risk free')) return 'Risk-Free';
+  if (s.includes('bônus') || s.includes('bonus')) return 'Bônus Geral';
+  return 'Outros';
+}
+
+function fmtDate(str) {
+  const d = new Date(str);
+  return d.toLocaleDateString('pt-BR', { day:'2-digit', month:'2-digit', year:'numeric' });
+}
+function fmtDateTime(str) {
+  const d = new Date(str);
+  return d.toLocaleDateString('pt-BR', { day:'2-digit', month:'2-digit' }) + ' ' +
+         d.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' });
+}
+
+// Enrich
+const issues = RAW_ISSUES.map(i => ({
+  ...i,
+  age: getAge(i.created),
+  ageGroup: getAgeGroup(getAge(i.created)),
+  category: categorize(i.summary)
+}));
+
+// ─── KPIs ────────────────────────────────────────────────────
+document.getElementById('kpi-total').textContent = issues.length;
+document.getElementById('kpi-p1').textContent = issues.filter(i => i.priority === 'P1').length;
+document.getElementById('kpi-old').textContent = issues.filter(i => i.age >= 5).length;
+document.getElementById('kpi-agents').textContent = new Set(issues.map(i => i.assignee)).size;
+const todayStr = '2026-03-23';
+document.getElementById('kpi-today').textContent = issues.filter(i => i.created.startsWith(todayStr)).length;
+document.getElementById('last-updated').textContent = 'Atualizado: 23/03/2026 16:00';
+
+async function refreshDashboard() {
+  const btn = document.getElementById('btn-refresh');
+  const label = document.getElementById('refresh-label');
+  const icon = document.getElementById('refresh-icon');
+  btn.disabled = true;
+  btn.classList.add('spinning');
+  label.textContent = 'Atualizando...';
+  try {
+    const res = await fetch('/api/refresh');
+    const data = await res.json();
+    if (data.ok) {
+      label.textContent = `✓ ${data.count} chamados`;
+      setTimeout(() => { location.reload(); }, 800);
+    } else {
+      label.textContent = '✗ Erro';
+      btn.disabled = false;
+      btn.classList.remove('spinning');
+      setTimeout(() => { label.textContent = 'Atualizar'; }, 3000);
+    }
+  } catch (e) {
+    label.textContent = '✗ Erro';
+    btn.disabled = false;
+    btn.classList.remove('spinning');
+    setTimeout(() => { label.textContent = 'Atualizar'; }, 3000);
+  }
+}
+
+// ─── CHART DEFAULTS ─────────────────────────────────────────
+Chart.defaults.color = '#718096';
+Chart.defaults.borderColor = '#2d3748';
+Chart.defaults.font.family = "'Segoe UI', system-ui, sans-serif";
+Chart.register(ChartDataLabels);
+
+// Chart: Idade dos Chamados
+(function() {
+  const groups = ['< 1 dia', '1 dia', '2 dias', '3 dias', '4 dias', '≥ 5 dias'];
+  const counts = groups.map(g => issues.filter(i => i.ageGroup === g).length);
+  const colors = ['#68d391','#9ae6b4','#f6e05e','#f6ad55','#fc8181','#feb2b2'];
+  new Chart(document.getElementById('chartAge'), {
+    type: 'bar',
+    data: {
+      labels: groups,
+      datasets: [{ data: counts, backgroundColor: colors, borderRadius: 6, borderSkipped: false }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => ` ${ctx.parsed.y} chamado${ctx.parsed.y !== 1 ? 's' : ''}` } },
+        datalabels: {
+          anchor: 'end', align: 'top', clip: false,
+          color: '#e2e8f0', font: { weight: 'bold', size: 13 },
+          formatter: v => v > 0 ? v : '',
+        }
+      },
+      layout: { padding: { top: 30 } },
+      scales: {
+        x: { grid: { display: false } },
+        y: { grid: { color: '#1e2233' }, ticks: { stepSize: 1, precision: 0 } }
+      }
+    }
+  });
+})();
+
+// Chart: Prioridade
+(function() {
+  const prios = ['P1','P2','P3','P4'];
+  const counts = prios.map(p => issues.filter(i => i.priority === p).length);
+  const colors = ['#fc8181','#f6ad55','#f6e05e','#68d391'];
+  new Chart(document.getElementById('chartPriority'), {
+    type: 'doughnut',
+    data: {
+      labels: prios.map((p,i) => `${p} (${counts[i]})`),
+      datasets: [{ data: counts, backgroundColor: colors, borderWidth: 2, borderColor: '#1a1d2e', hoverOffset: 8 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'right', labels: { padding: 16, font: { size: 12 }, usePointStyle: true } },
+        tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${ctx.parsed} chamados` } },
+        datalabels: {
+          color: '#1a1d2e', font: { weight: 'bold', size: 13 },
+          formatter: (v, ctx) => v > 0 ? v : '',
+        }
+      },
+      cutout: '62%'
+    }
+  });
+})();
+
+
+// Chart: Tema
+(function() {
+  const map = {};
+  issues.forEach(i => { map[i.category] = (map[i.category] || 0) + 1; });
+  const sorted = Object.entries(map).sort((a,b) => b[1]-a[1]);
+  const labels = sorted.map(([k]) => k);
+  const data = sorted.map(([,v]) => v);
+  const palette = ['#b794f4','#9ae6b4','#63b3ed','#f6e05e','#f687b3','#4fd1c5','#f6ad55','#a0aec0','#fc8181','#fbd38d'];
+  new Chart(document.getElementById('chartTheme'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{ data, backgroundColor: palette.slice(0, labels.length), borderRadius: 6, borderSkipped: false }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => ` ${ctx.parsed.y} chamado${ctx.parsed.y !== 1 ? 's' : ''}` } },
+        datalabels: {
+          anchor: 'end', align: 'top', clip: false,
+          color: '#e2e8f0', font: { weight: 'bold', size: 13 },
+          formatter: v => v > 0 ? v : '',
+        }
+      },
+      layout: { padding: { top: 30 } },
+      scales: {
+        x: { grid: { display: false } },
+        y: { grid: { color: '#1e2233' }, ticks: { stepSize: 1, precision: 0 } }
+      }
+    }
+  });
+})();
+
+// ─── TABLE ───────────────────────────────────────────────────
+let filteredIssues = [...issues];
+let sortKey = 'age';
+let sortDir = -1;
+let currentPage = 1;
+const PAGE_SIZE = 15;
+
+function priorityOrder(p) { return {'P1':1,'P2':2,'P3':3,'P4':4}[p] || 9; }
+
+function sortTable(key) {
+  if (sortKey === key) sortDir *= -1;
+  else { sortKey = key; sortDir = -1; }
+  renderTable();
+}
+
+function filterTable() {
+  const q = document.getElementById('tableSearch').value.toLowerCase();
+  filteredIssues = issues.filter(i =>
+    i.key.toLowerCase().includes(q) ||
+    i.summary.toLowerCase().includes(q) ||
+    i.assignee.toLowerCase().includes(q) ||
+    i.category.toLowerCase().includes(q)
+  );
+  currentPage = 1;
+  renderTable();
+}
+
+function renderTable() {
+  const sorted = [...filteredIssues].sort((a, b) => {
+    let va, vb;
+    if (sortKey === 'key') { va = a.key; vb = b.key; }
+    else if (sortKey === 'summary') { va = a.summary.toLowerCase(); vb = b.summary.toLowerCase(); }
+    else if (sortKey === 'assignee') { va = a.assignee; vb = b.assignee; }
+    else if (sortKey === 'priority') { va = priorityOrder(a.priority); vb = priorityOrder(b.priority); return (va-vb)*sortDir; }
+    else if (sortKey === 'age') { return (a.age - b.age) * sortDir; }
+    else if (sortKey === 'created') { va = a.created; vb = b.created; }
+    else if (sortKey === 'updated') { va = a.updated; vb = b.updated; }
+    else { va = ''; vb = ''; }
+    return va < vb ? -sortDir : va > vb ? sortDir : 0;
+  });
+
+  const total = sorted.length;
+  const totalPages = Math.ceil(total / PAGE_SIZE);
+  const start = (currentPage - 1) * PAGE_SIZE;
+  const page = sorted.slice(start, start + PAGE_SIZE);
+
+  const ageBadge = (age, group) => {
+    const cls = age <= 0 ? 'age-1' : age === 1 ? 'age-1' : age === 2 ? 'age-2' : age === 3 ? 'age-3' : age === 4 ? 'age-4' : 'age-5';
+    const label = age <= 0 ? '< 1 dia' : age === 1 ? '1 dia' : `${age} dias`;
+    return `<span class="age-badge ${cls}">${label}</span>`;
+  };
+
+  const prioBadge = p => `<span class="priority-badge ${p.toLowerCase()}">${p}</span>`;
+
+  document.getElementById('issueTableBody').innerHTML = page.map(i => `
+    <tr>
+      <td><a href="https://estrela-bet.atlassian.net/browse/${i.key}" target="_blank" class="key-link">${i.key}</a></td>
+      <td class="summary-cell" title="${i.summary}">${i.summary}</td>
+      <td class="assignee-short">${i.assignee.split(' ').slice(0,2).join(' ')}</td>
+      <td>${prioBadge(i.priority)}</td>
+      <td>${ageBadge(i.age, i.ageGroup)}</td>
+      <td>${fmtDate(i.created)}</td>
+      <td>${fmtDateTime(i.updated)}</td>
+    </tr>
+  `).join('');
+
+  document.getElementById('paginationInfo').textContent =
+    `Exibindo ${start+1}–${Math.min(start+PAGE_SIZE,total)} de ${total} chamados`;
+
+  const btns = document.getElementById('paginationBtns');
+  btns.innerHTML = '';
+  for (let p = 1; p <= totalPages; p++) {
+    const btn = document.createElement('button');
+    btn.className = 'page-btn' + (p === currentPage ? ' active' : '');
+    btn.textContent = p;
+    btn.onclick = () => { currentPage = p; renderTable(); };
+    btns.appendChild(btn);
+  }
+}
+
+renderTable();
+</script>
+</body>
+</html>
